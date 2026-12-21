@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bipagem Linee</title>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.4 system-ui,Roboto,Arial,sans-serif;background:#eef0f3;color:#1f2a44}
+main{max-width:520px;margin:0 auto;padding:12px}
+button,input,select{font:inherit;border-radius:10px;border:1px solid #aeb6c4;padding:12px;width:100%;background:#fff;color:#1f2a44;min-height:50px}
+button{font-weight:600;cursor:pointer}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible{outline:3px solid #2e90fa}
+.pri{background:#1f2a44;color:#fff;border-color:#1f2a44}
+label{display:block;margin:10px 0 4px;font-size:15px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+nav button{flex:1 1 30%;padding:8px}
+nav button[aria-pressed=true]{background:#1f2a44;color:#fff}
+.cx{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px}
+.passo{font-size:22px;font-weight:700;margin:0 0 10px}
+.dado{margin:6px 0}.dado b{font-size:20px;display:block;overflow-wrap:anywhere}
+#msg{padding:14px;border-radius:12px;margin-bottom:12px;font-weight:600}
+#msg.ok{background:#d5f2e0;color:#0c4a2a}#msg.erro{background:#fbdcd8;color:#7a1a10}#msg.info{background:#dde8f8}
+.lin{display:flex;gap:8px;margin-top:8px}
+.qt input{text-align:center;font-size:28px;font-weight:700}.qt button{font-size:26px;flex:0 0 72px}
+video{width:100%;border-radius:12px;background:#000;max-height:55vh;object-fit:cover}
+[hidden]{display:none!important}
+#folhas{display:none}
+@page{size:100mm 50mm;margin:0}
+@media print{body{background:#fff}main{display:none}#folhas{display:block}
+.et{width:100mm;height:49.5mm;padding:4mm;display:flex;gap:4mm;align-items:center;overflow:hidden;break-after:page;font:3.8mm/1.25 Arial;color:#000}
+.et:last-child{break-after:auto}
+.et svg{width:38mm;height:38mm;flex:none}.et b{font-size:5mm;display:block;margin-bottom:1.5mm}}
+</style>
+</head>
+<body>
+<main>
+<div id="msg" role="status" hidden></div>
+<form id="login" class="cx">
+  <p class="passo">Bipagem Linee</p>
+  <div id="dLink" hidden><label for="link">Link do sistema (termina em /exec)</label><input id="link" autocomplete="off"></div>
+  <label for="nome">Nome</label><input id="nome" autocomplete="off" required>
+  <label for="senha">Senha</label><input id="senha" type="password" inputmode="numeric" autocomplete="off" required>
+  <div class="lin"><button class="pri">Entrar</button></div>
+</form>
+<div id="app" hidden>
+  <nav id="nav"></nav>
+  <section id="bip" class="cx">
+    <p class="passo" id="passo"></p>
+    <div class="dado" id="dEnd" hidden>Endereço<b id="vEnd"></b><span id="vCont"></span></div>
+    <div class="dado" id="dItem" hidden>Item<b id="vItem"></b><span id="vProd"></span></div>
+    <div id="ler">
+      <video id="video" playsinline muted hidden></video>
+      <form id="fCod"><input id="cod" inputmode="none" autocomplete="off" autocapitalize="characters" aria-label="Código bipado" placeholder="Bipe o código aqui"></form>
+      <div class="lin"><button id="bCam" type="button">Usar câmera</button><button id="bDig" type="button">Digitar</button></div>
+      <div class="lin"><button id="bFoto" type="button">Tirar foto do QR</button><button id="bVazio" type="button" hidden>Endereço vazio</button></div>
+      <input id="foto" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+    <form id="fQtd" hidden>
+      <label for="qtd">Quantidade</label>
+      <div class="lin qt"><button type="button" id="menos" aria-label="Diminuir">−</button><input id="qtd" type="number" inputmode="numeric" min="1" max="9999" required><button type="button" id="mais" aria-label="Aumentar">+</button></div>
+      <div id="dObs"><label for="obs">Pedido (opcional)</label><input id="obs" maxlength="100" autocomplete="off"></div>
+      <div class="lin"><button class="pri" id="bOk">Confirmar</button></div>
+    </form>
+    <div class="lin"><button id="bLimpar" type="button">Recomeçar</button></div>
+  </section>
+  <section id="pend" hidden></section>
+  <section id="etq" class="cx" hidden>
+    <p class="passo">Imprimir etiquetas</p>
+    <p>Use no computador ligado à impressora térmica. Etiqueta de 10 × 5 cm, escala 100%, margens "Nenhuma".</p>
+    <label for="eItem">Item (SKU ou cor/tecido)</label><input id="eItem" list="lista" autocomplete="off"><datalist id="lista"></datalist>
+    <label for="eQtd">Quantidade</label><input id="eQtd" type="number" min="1" max="500" value="1">
+    <div class="lin"><button id="bImp" class="pri" type="button">Imprimir</button></div>
+  </section>
+</div>
+</main>
+<div id="folhas"></div>
+<script>
+var $=function(i){return document.getElementById(i)}, login=null, modo='ENTRADA', itens={}, porConf={}, st={}, ocupado=false, fluxo=null, vez=0;
+/* Fora do Google, conversa com o Apps Script pelo link /exec, guardado so neste aparelho. */
+var FORA=!(window.google&&google.script&&google.script.run), API='';
+function lerLink(t){var m=/^https:\/\/script\.google\.com\/macros\/(?:u\/\d+\/)?s\/([\w-]+)\/exec/.exec(String(t).trim());return m?'https://script.google.com/macros/s/'+m[1]+'/exec':''}
+if(FORA){try{API=lerLink(localStorage.getItem('bip_link')||'')}catch(e){}$('dLink').hidden=!!API}
+function chamar(fn,args,ok,erro){
+  if(!FORA){var g=google.script.run.withSuccessHandler(ok).withFailureHandler(erro);g[fn].apply(g,args);return}
+  fetch(API,{method:'POST',body:JSON.stringify({fn:fn,args:args}),credentials:'omit'}).then(function(r){return r.json()})
+    .then(function(r){return r},function(){return{erro:'Sem resposta do sistema. Confira a internet e o link, e tente de novo.',rede:true}})
+    .then(function(r){if(r.erro){if(r.rede&&!login)$('dLink').hidden=false;erro(new Error(r.erro))}else ok(r.ok)});
+}
+function msg(t,c){$('msg').textContent=t;$('msg').className=c||'info';$('msg').hidden=!t}
+function srv(fn,args,ok,falhou){
+  ocupado=true;trava();msg('Aguarde…');
+  chamar(fn,args,function(r){ocupado=false;trava();ok(r)},function(e){ocupado=false;trava();msg(String(e.message||e).replace(/^(Error|Exception): /,''),'erro');bipe(false);if(falhou)falhou()});
+}
+function trava(){document.querySelectorAll('button').forEach(function(b){b.disabled=ocupado})}
+function bipe(ok){try{navigator.vibrate&&navigator.vibrate(ok?60:[150,80,150]);var a=bipe.a||(bipe.a=new (window.AudioContext||window.webkitAudioContext)()),o=a.createOscillator(),g=a.createGain();o.frequency.value=ok?1100:260;g.gain.value=.15;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+(ok?.09:.35))}catch(e){}}
+function novoId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
+
+$('login').onsubmit=function(e){e.preventDefault();if(ocupado)return;
+  if(FORA&&!$('dLink').hidden){API=lerLink($('link').value)||($('link').value.trim()?'':API);if(!API){msg('Cole o link completo, que termina em /exec.','erro');return}}
+  var l={nome:$('nome').value,senha:$('senha').value};
+  srv('entrar',[l],function(r){login=l;if(FORA)try{localStorage.setItem('bip_link',API)}catch(e){}$('login').hidden=true;$('app').hidden=false;
+    r.itens.forEach(function(i){itens[i[0].toUpperCase()]=i;porConf[i[1].toUpperCase()]=i;var o=document.createElement('option');o.value=i[1];o.label=i[0];$('lista').appendChild(o)});
+    ['ENTRADA','SAÍDA','CONTAGEM'].concat(r.gestor?['APROVAR']:[]).concat('ETIQUETAS').forEach(function(m){var b=document.createElement('button');b.type='button';b.textContent=m.charAt(0)+m.slice(1).toLowerCase();b.dataset.m=m;b.onclick=function(){trocar(m)};$('nav').appendChild(b)});
+    msg('');trocar('ENTRADA')})};
+
+function trocar(m){modo=m;document.querySelectorAll('#nav button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.m===m)});
+  var b=['ENTRADA','SAÍDA','CONTAGEM'].indexOf(m)>=0;$('bip').hidden=!b;$('pend').hidden=m!=='APROVAR';$('etq').hidden=m!=='ETIQUETAS';msg('');
+  if(b)limpar();else fecharCam();if(m==='APROVAR')pendencias()}
+function limpar(){st={id:novoId()};$('obs').value='';fecharCam();desenhar()}
+function desenhar(){
+  $('dEnd').hidden=!st.end;$('dItem').hidden=!st.sku;$('ler').hidden=!!st.sku;$('fQtd').hidden=!st.sku;
+  $('bVazio').hidden=!(modo==='CONTAGEM'&&st.end&&!st.sku);
+  $('dObs').hidden=modo!=='SAÍDA';
+  $('passo').textContent=!st.end?'1. Bipe o endereço':!st.sku?'2. Bipe o item':'3. Confira a quantidade';
+  if(st.end){$('vEnd').textContent=st.end;$('vCont').textContent=modo==='CONTAGEM'?'':st.conf?'No sistema: '+st.conf+', '+st.saldo+' un.':'Vazio no sistema'}
+  if(st.sku){var i=itens[st.sku];$('vItem').textContent=i[1];$('vProd').textContent=i[2]+' · '+i[0]}
+  $('cod').value='';$('cod').setAttribute('inputmode','none');if(!st.sku)$('cod').focus();
+}
+function codigo(t){t=String(t).trim().toUpperCase();if(!t||ocupado)return;
+  if(!st.end){
+    if(itens[t]){msg('Esse é um item. Bipe primeiro o endereço.','erro');bipe(false);$('cod').value='';return}
+    $('cod').value='';
+    srv('consultarEndereco',[login,t,modo],function(r){st.end=r.endereco;st.conf=r.conf;st.saldo=r.qtd;msg('');bipe(true);desenhar()});return}
+  if(!itens[t]){msg('Item não cadastrado: '+t,'erro');bipe(false);$('cod').value='';return}
+  if(modo!=='CONTAGEM'&&st.conf&&itens[t][1].toUpperCase()!==st.conf.toUpperCase()){msg('Item errado para este endereço. Aqui fica: '+st.conf,'erro');bipe(false);$('cod').value='';return}
+  if(modo==='SAÍDA'&&!st.conf){msg('Este endereço está vazio no sistema.','erro');bipe(false);return}
+  st.sku=t;$('qtd').value=modo==='CONTAGEM'?'':1;msg('');bipe(true);fecharCam();desenhar();if(modo==='CONTAGEM')$('qtd').focus();
+}
+$('fCod').onsubmit=function(e){e.preventDefault();codigo($('cod').value)};
+$('bDig').onclick=function(){$('cod').setAttribute('inputmode','text');$('cod').blur();$('cod').focus()};
+$('bLimpar').onclick=function(){msg('');limpar()};
+$('menos').onclick=function(){$('qtd').value=Math.max(1,(+$('qtd').value||1)-1)};
+$('mais').onclick=function(){$('qtd').value=(+$('qtd').value||0)+1};
+$('fQtd').onsubmit=function(e){e.preventDefault();if(!ocupado)enviar(+$('qtd').value)};
+$('bVazio').onclick=function(){enviar(0)};
+function enviar(q){
+  // Mantem o mesmo id ao tentar de novo, para nao lancar duas vezes.
+  var c=modo==='CONTAGEM',m={id:st.id,tipo:modo,endereco:st.end,sku:st.sku||'',qtd:q,obs:$('obs').value};
+  srv(c?'contar':'movimentar',[login,m],function(r){limpar();msg(r.msg+(c?'':'. Saldo em '+r.endereco+': '+r.saldo),c&&!r.ok?'info':'ok');bipe(true)});
+}
+
+/* camera */
+function lerQuadro(fonte,w,h){var k=Math.min(1,900/Math.max(w,h)),c=lerQuadro.c||(lerQuadro.c=document.createElement('canvas'));c.width=w*k;c.height=h*k;var x=c.getContext('2d',{willReadFrequently:true});x.drawImage(fonte,0,0,c.width,c.height);var r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);return r&&r.data}
+$('bCam').onclick=function(){if(fluxo){fecharCam();return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('Câmera ao vivo bloqueada aqui. Use "Tirar foto do QR" ou o leitor.','erro');return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}}).then(function(s){fluxo=s;var v=$('video');v.srcObject=s;v.hidden=false;v.play();$('bCam').textContent='Fechar câmera';var minha=++vez,ult='',quando=0;
+    (function laco(){if(minha!==vez)return;if(!ocupado&&v.videoWidth){var t=lerQuadro(v,v.videoWidth,v.videoHeight);if(t){var novo=t!==ult||Date.now()-quando>1500;ult=t;quando=Date.now();if(novo&&t.trim().toUpperCase()!==st.end)codigo(t)}}setTimeout(laco,130)})()
+  }).catch(function(e){msg(!FORA?'O Google bloqueia a câmera ao vivo nesta página. Use "Tirar foto do QR".':e.name==='NotAllowedError'?'Câmera sem permissão. Toque no ícone ao lado do endereço do site e permita a câmera.':'A câmera não abriu ('+e.name+'). Feche outros apps que usem a câmera.','erro')})};
+function fecharCam(){vez++;if(fluxo)fluxo.getTracks().forEach(function(t){t.stop()});fluxo=null;$('video').hidden=true;$('bCam').textContent='Usar câmera'}
+$('bFoto').onclick=function(){$('foto').click()};
+$('foto').onchange=function(){var f=this.files[0];this.value='';if(!f)return;var i=new Image();i.onload=function(){var t=lerQuadro(i,i.naturalWidth,i.naturalHeight);URL.revokeObjectURL(i.src);if(t)codigo(t);else{msg('Não achei QR na foto. Chegue mais perto.','erro');bipe(false)}};i.src=URL.createObjectURL(f)};
+
+/* aprovacao */
+function pendencias(depois){srv('listarPendencias',[login],function(l){msg(depois||(l.length?'':'Nenhuma contagem para aprovar.'),depois?'ok':'info');var p=$('pend');p.textContent='';
+  l.forEach(function(x){var d=document.createElement('div');d.className='cx';
+    [['Endereço',x.endereco+' (contou: '+x.operador+')'],['No sistema',x.confSis?x.qtdSis+' × '+x.confSis:'vazio'],['Contado',x.qtd?x.qtd+' × '+x.conf:'vazio']].forEach(function(k){var e=document.createElement('div');e.className='dado';e.textContent=k[0];var b=document.createElement('b');b.textContent=k[1];e.appendChild(b);d.appendChild(e)});
+    var n=document.createElement('div');n.className='lin';[['Ajustar saldo',true],['Recusar',false]].forEach(function(k){var b=document.createElement('button');b.textContent=k[0];if(k[1])b.className='pri';b.onclick=function(){srv('decidir',[login,x.id,k[1]],function(r){pendencias(r.msg)})};n.appendChild(b)});d.appendChild(n);p.appendChild(d)})})}
+
+/* etiquetas */
+$('bImp').onclick=function(){var t=$('eItem').value.trim().toUpperCase(),i=itens[t]||porConf[t],q=+$('eQtd').value;
+  if(!i){msg('Escolha um item da lista.','erro');return}if(!(q>=1&&q<=500&&q%1===0)){msg('Confira a quantidade.','erro');return}msg('');
+  var z=qrcode(0,'M');z.addData(i[0]);z.make();var svg=z.createSvgTag({cellSize:4,margin:0,scalable:true}),F=$('folhas');F.textContent='';
+  for(var n=0;n<q;n++){var e=document.createElement('div');e.className='et';e.innerHTML=svg;var x=document.createElement('div'),b=document.createElement('b');b.textContent=i[1];x.appendChild(b);x.appendChild(document.createTextNode(i[2]));x.appendChild(document.createElement('br'));x.appendChild(document.createTextNode(i[0]));e.appendChild(x);F.appendChild(e)}
+  window.print()};
+</script>
+</body>
+</html>
