@@ -16,6 +16,8 @@ button,input,select{font:inherit;border-radius:10px;border:1px solid #aeb6c4;pad
 button{font-weight:600;cursor:pointer}
 button:disabled{opacity:.45}
 button:focus-visible,input:focus-visible{outline:3px solid #2e90fa}
+.itl{text-align:left;font-weight:400;margin-top:6px}.itl b{font-weight:700}
+#teste{font-size:14px;margin:0 0 8px;text-align:center}
 .pri{background:#1f2a44;color:#fff;border-color:#1f2a44}
 label{display:block;margin:10px 0 4px;font-size:15px}
 nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
@@ -49,23 +51,27 @@ video{width:100%;border-radius:12px;background:#000;max-height:55vh;object-fit:c
   <div class="lin"><button class="pri">Entrar</button></div>
 </form>
 <div id="app" hidden>
+  <p id="teste"></p>
   <nav id="nav"></nav>
   <section id="bip" class="cx">
     <p class="passo" id="passo"></p>
-    <div class="dado" id="dEnd" hidden>Endereço<b id="vEnd"></b><span id="vCont"></span></div>
+    <div class="dado" id="dEnd" hidden><span id="rEnd">Local</span><b id="vEnd"></b><span id="vCont"></span></div>
     <div class="dado" id="dItem" hidden>Item<b id="vItem"></b><span id="vProd"></span></div>
+    <div id="dDest" class="dado" hidden>Novo lugar<b id="vDest"></b></div>
     <div id="ler">
       <video id="video" playsinline muted hidden></video>
       <form id="fCod"><input id="cod" inputmode="none" autocomplete="off" autocapitalize="characters" aria-label="Código bipado" placeholder="Bipe o código aqui"></form>
       <div class="lin"><button id="bCam" type="button">Usar câmera</button><button id="bDig" type="button">Digitar</button></div>
-      <div class="lin"><button id="bFoto" type="button">Tirar foto do QR</button><button id="bVazio" type="button" hidden>Endereço vazio</button></div>
+      <div class="lin"><button id="bFoto" type="button">Tirar foto do QR</button><button id="bVazio" type="button" hidden>Endereço vazio</button><button id="bInteiro" type="button" hidden>Mover pallet inteiro</button></div>
+      <div class="lin"><button id="bDest" class="pri" type="button" hidden>Confirmar mudança</button></div>
       <input id="foto" type="file" accept="image/*" capture="environment" hidden>
     </div>
+    <div id="lItens"></div>
     <form id="fQtd" hidden>
       <label for="qtd">Quantidade</label>
       <div class="lin qt"><button type="button" id="menos" aria-label="Diminuir">−</button><input id="qtd" type="number" inputmode="numeric" min="1" max="9999" required><button type="button" id="mais" aria-label="Aumentar">+</button></div>
-      <div id="dObs"><label for="obs">Pedido (opcional)</label><input id="obs" maxlength="100" autocomplete="off"></div>
-      <div class="lin"><button class="pri" id="bOk">Confirmar</button></div>
+      <div id="dObs"><label for="obs" id="rObs">Pedido (opcional)</label><input id="obs" maxlength="100" autocomplete="off"></div>
+      <div class="lin"><button class="pri" id="bOk">Continuar</button></div>
     </form>
     <div class="lin"><button id="bLimpar" type="button">Recomeçar</button></div>
   </section>
@@ -75,7 +81,11 @@ video{width:100%;border-radius:12px;background:#000;max-height:55vh;object-fit:c
     <p>Use no computador ligado à impressora térmica. Etiqueta de 10 × 5 cm, escala 100%, margens "Nenhuma".</p>
     <label for="eItem">Item (SKU ou cor/tecido)</label><input id="eItem" list="lista" autocomplete="off"><datalist id="lista"></datalist>
     <label for="eQtd">Quantidade</label><input id="eQtd" type="number" min="1" max="500" value="1">
-    <div class="lin"><button id="bImp" class="pri" type="button">Imprimir</button></div>
+    <div class="lin"><button id="bImp" class="pri" type="button">Imprimir este item</button></div>
+    <hr style="margin:18px 0">
+    <label for="eLocal">Ou por local: RUA B, PALLETS, P29 ou B-01-01-02</label><input id="eLocal" autocomplete="off" autocapitalize="characters">
+    <label><input type="checkbox" id="ePeca" style="width:22px;min-height:22px;vertical-align:middle"> Nos pallets, uma etiqueta por peça (sem marcar: uma por item)</label>
+    <div class="lin"><button id="bImpLoc" type="button">Etiquetas do local</button><button id="bImpProd" type="button">Etiquetas dos produtos</button></div>
   </section>
 </div>
 </main>
@@ -104,53 +114,81 @@ function novoId(){return Date.now().toString(36)+Math.random().toString(36).slic
 $('login').onsubmit=function(e){e.preventDefault();if(ocupado)return;
   if(FORA&&!$('dLink').hidden){API=lerLink($('link').value)||($('link').value.trim()?'':API);if(!API){msg('Cole o link completo, que termina em /exec.','erro');return}}
   var l={nome:$('nome').value,senha:$('senha').value};
-  srv('entrar',[l],function(r){login=l;if(FORA)try{localStorage.setItem('bip_link',API)}catch(e){}$('login').hidden=true;$('app').hidden=false;
+  srv('entrar',[l],function(r){login=l;if(FORA)try{localStorage.setItem('bip_link',API)}catch(e){}$('login').hidden=true;$('app').hidden=false;$('teste').textContent='Planilha: '+r.planilha;
     r.itens.forEach(function(i){itens[i[0].toUpperCase()]=i;porConf[i[1].toUpperCase()]=i;var o=document.createElement('option');o.value=i[1];o.label=i[0];$('lista').appendChild(o)});
-    ['ENTRADA','SAÍDA','CONTAGEM'].concat(r.gestor?['APROVAR']:[]).concat('ETIQUETAS').forEach(function(m){var b=document.createElement('button');b.type='button';b.textContent=m.charAt(0)+m.slice(1).toLowerCase();b.dataset.m=m;b.onclick=function(){trocar(m)};$('nav').appendChild(b)});
+    ['ENTRADA','SAÍDA','MOVER','CONTAGEM'].concat(r.gestor?['APROVAR']:[]).concat('ETIQUETAS').forEach(function(m){var b=document.createElement('button');b.type='button';b.textContent=m.charAt(0)+m.slice(1).toLowerCase();b.dataset.m=m;b.onclick=function(){trocar(m)};$('nav').appendChild(b)});
     msg('');trocar('ENTRADA')})};
 
 function trocar(m){modo=m;document.querySelectorAll('#nav button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.m===m)});
-  var b=['ENTRADA','SAÍDA','CONTAGEM'].indexOf(m)>=0;$('bip').hidden=!b;$('pend').hidden=m!=='APROVAR';$('etq').hidden=m!=='ETIQUETAS';msg('');
+  var b=['ENTRADA','SAÍDA','MOVER','CONTAGEM'].indexOf(m)>=0;$('bip').hidden=!b;$('pend').hidden=m!=='APROVAR';$('etq').hidden=m!=='ETIQUETAS';msg('');
   if(b)limpar();else fecharCam();if(m==='APROVAR')pendencias()}
-function limpar(){st={id:novoId()};$('obs').value='';fecharCam();desenhar()}
+function limpar(){st={id:novoId(),dest:[],contados:{}};$('obs').value='';fecharCam();desenhar()}
+function falha(t){msg(t,'erro');bipe(false);$('cod').value=''}
+function achar(conf){return (st.itens||[]).filter(function(x){return x.conf.toUpperCase()===conf.toUpperCase()})[0]}
 function desenhar(){
-  $('dEnd').hidden=!st.end;$('dItem').hidden=!st.sku;$('ler').hidden=!!st.sku;$('fQtd').hidden=!st.sku;
-  $('bVazio').hidden=!(modo==='CONTAGEM'&&st.end&&!st.sku);
-  $('dObs').hidden=modo!=='SAÍDA';
-  $('passo').textContent=!st.end?'1. Bipe o endereço':!st.sku?'2. Bipe o item':'3. Confira a quantidade';
-  if(st.end){$('vEnd').textContent=st.end;$('vCont').textContent=modo==='CONTAGEM'?'':st.conf?'No sistema: '+st.conf+', '+st.saldo+' un.':'Vazio no sistema'}
-  if(st.sku){var i=itens[st.sku];$('vItem').textContent=i[1];$('vProd').textContent=i[2]+' · '+i[0]}
-  $('cod').value='';$('cod').setAttribute('inputmode','none');if(!st.sku)$('cod').focus();
+  var c=modo==='CONTAGEM',m=modo==='MOVER',destino=m&&(st.inteiro||st.qtd),lendo=!st.end||destino||!st.sku;
+  $('dEnd').hidden=!st.end;$('dItem').hidden=!st.sku;$('ler').hidden=!lendo;$('fQtd').hidden=lendo;
+  $('bVazio').hidden=!(c&&st.end&&!st.pallet&&!st.sku);$('bInteiro').hidden=!(m&&st.pallet&&!st.sku&&!st.inteiro);
+  $('dDest').hidden=!st.dest.length;$('vDest').textContent=st.dest.join(' e ');$('bDest').hidden=!st.dest.length;
+  $('dObs').hidden=modo!=='SAÍDA'&&modo!=='ENTRADA';$('rObs').textContent=modo==='ENTRADA'?'Lote (opcional)':'Pedido (opcional)';$('qtd').min=c?0:1;$('bOk').textContent=m?'Continuar':'Confirmar';
+  $('passo').textContent=!st.end?(m?'1. Bipe de onde vai sair':'1. Bipe o endereço ou pallet'):st.inteiro?(st.dest.length?'Confirme, ou bipe outro endereço se o pallet ocupa mais de um':'2. Bipe o novo endereço do pallet'):!st.sku?'2. Bipe o item':destino?'4. Bipe o destino':'3. Confira a quantidade';
+  if(st.end){$('rEnd').textContent=st.pallet?'Pallet':'Endereço';$('vEnd').textContent=st.end;
+    $('vCont').textContent=st.pallet?(st.onde.length?'Está em '+st.onde.join(' e '):'Endereço não informado'):c?'':st.itens.length?'No sistema: '+st.itens[0].conf+', '+st.itens[0].qtd+' un.':'Vazio no sistema'}
+  if(st.sku){var i=itens[st.sku];$('vItem').textContent=i[1];$('vProd').textContent=i[2]+' · '+i[0]+(st.qtd?' · '+st.qtd+' un.':'')}
+  var L=$('lItens');L.textContent='';
+  if(st.pallet&&!st.sku&&!st.inteiro)st.itens.forEach(function(x){
+    var i=porConf[x.conf.toUpperCase()],e=document.createElement(c&&i?'button':'div'),b=document.createElement('b');e.className=c&&i?'itl':'dado';
+    b.textContent=x.conf;e.appendChild(b);e.appendChild(document.createTextNode(!i?' sem SKU no cadastro':c?(st.contados[x.conf]?' ✓ contado':' toque para contar, mesmo se não estiver aqui'):x.qtd+' un.'));
+    if(c&&i){e.type='button';e.onclick=function(){codigo(i[0])}}L.appendChild(e)});
+  $('cod').value='';$('cod').setAttribute('inputmode','none');if(lendo)$('cod').focus();
 }
-function codigo(t){t=String(t).trim().toUpperCase();if(!t||ocupado)return;
+function codigo(t){t=String(t).trim().toUpperCase();if(!t||ocupado)return;var c=modo==='CONTAGEM',i=itens[t];
   if(!st.end){
-    if(itens[t]){msg('Esse é um item. Bipe primeiro o endereço.','erro');bipe(false);$('cod').value='';return}
+    if(i){falha('Esse é um item. Bipe primeiro o endereço ou pallet.');return}
     $('cod').value='';
-    srv('consultarEndereco',[login,t,modo],function(r){st.end=r.endereco;st.conf=r.conf;st.saldo=r.qtd;msg('');bipe(true);desenhar()});return}
-  if(!itens[t]){msg('Item não cadastrado: '+t,'erro');bipe(false);$('cod').value='';return}
-  if(modo!=='CONTAGEM'&&st.conf&&itens[t][1].toUpperCase()!==st.conf.toUpperCase()){msg('Item errado para este endereço. Aqui fica: '+st.conf,'erro');bipe(false);$('cod').value='';return}
-  if(modo==='SAÍDA'&&!st.conf){msg('Este endereço está vazio no sistema.','erro');bipe(false);return}
-  st.sku=t;$('qtd').value=modo==='CONTAGEM'?'':1;msg('');bipe(true);fecharCam();desenhar();if(modo==='CONTAGEM')$('qtd').focus();
+    srv('consultarEndereco',[login,t,modo],function(r){st.end=r.endereco;st.pallet=r.pallet;st.onde=r.onde||[];st.itens=r.itens||[];msg('');bipe(true);desenhar()});return}
+  if(st.inteiro){
+    if(!/^[A-Z]-\d+-\d+-\d+$/.test(t)){falha('Bipe o endereço na estante, como A-01-09-01.');return}
+    if(st.dest.indexOf(t)<0){st.dest.push(t);bipe(true)}msg('');desenhar();return}
+  if(st.qtd){
+    if(i){falha('Esse é um item. Bipe o endereço ou pallet de destino.');return}
+    $('cod').value='';srv('moverItem',[login,{id:st.id,origem:st.end,sku:st.sku,qtd:st.qtd,destino:t}],pronto);return}
+  if(!i){falha('Item não cadastrado: '+t);return}
+  if(!c){var x=achar(i[1]);
+    if(!st.pallet&&st.itens.length&&!x){falha('Item errado para este endereço. Aqui fica: '+st.itens[0].conf);return}
+    if(modo!=='ENTRADA'&&!x){falha(st.pallet?i[1]+' não está no '+st.end+'.':'Este endereço está vazio no sistema.');return}}
+  st.sku=t;st.cam=!!fluxo;$('qtd').value=c?'':1;msg('');bipe(true);fecharCam();desenhar();if(c)$('qtd').focus();
 }
+function pronto(r){limpar();msg(r.msg,'ok');bipe(true)}
+$('bInteiro').onclick=function(){st.inteiro=true;msg('');desenhar()};
+$('bDest').onclick=function(){srv('moverPallet',[login,{id:st.id,pallet:st.end,destinos:st.dest}],pronto,function(){st.dest=[];desenhar()})};
 $('fCod').onsubmit=function(e){e.preventDefault();codigo($('cod').value)};
 $('bDig').onclick=function(){$('cod').setAttribute('inputmode','text');$('cod').blur();$('cod').focus()};
 $('bLimpar').onclick=function(){msg('');limpar()};
 $('menos').onclick=function(){$('qtd').value=Math.max(1,(+$('qtd').value||1)-1)};
 $('mais').onclick=function(){$('qtd').value=(+$('qtd').value||0)+1};
-$('fQtd').onsubmit=function(e){e.preventDefault();if(!ocupado)enviar(+$('qtd').value)};
+$('fQtd').onsubmit=function(e){e.preventDefault();if(ocupado)return;var q=+$('qtd').value;if(modo==='MOVER'){st.qtd=q;desenhar();if(st.cam)$('bCam').onclick()}else enviar(q)};
 $('bVazio').onclick=function(){enviar(0)};
 function enviar(q){
   // Mantem o mesmo id ao tentar de novo, para nao lancar duas vezes.
   var c=modo==='CONTAGEM',m={id:st.id,tipo:modo,endereco:st.end,sku:st.sku||'',qtd:q,obs:$('obs').value};
-  srv(c?'contar':'movimentar',[login,m],function(r){limpar();msg(r.msg+(c?'':'. Saldo em '+r.endereco+': '+r.saldo),c&&!r.ok?'info':'ok');bipe(true)});
+  srv(c?'contar':'movimentar',[login,m],function(r){
+    if(c&&st.pallet){st.contados[itens[st.sku][1]]=1;st.sku='';st.id=novoId();desenhar()}else limpar();
+    msg(r.msg+(c?'':'. Saldo em '+r.endereco+': '+r.saldo),c&&!r.ok?'info':'ok');bipe(true)});
 }
 
-/* camera */
+/* camera: usa o leitor nativo do aparelho quando existe (bem mais rapido); senao, jsQR */
+var nativo=null;
+if('BarcodeDetector' in window)BarcodeDetector.getSupportedFormats().then(function(f){if(f.indexOf('qr_code')>=0)nativo=new BarcodeDetector({formats:['qr_code']})}).catch(function(){});
+function lerVideo(v){
+  if(nativo)return nativo.detect(v).then(function(r){return r.length?r[0].rawValue:''},function(){nativo=null;return''});
+  return Promise.resolve(lerQuadro(v,v.videoWidth,v.videoHeight)||'');
+}
 function lerQuadro(fonte,w,h){var k=Math.min(1,900/Math.max(w,h)),c=lerQuadro.c||(lerQuadro.c=document.createElement('canvas'));c.width=w*k;c.height=h*k;var x=c.getContext('2d',{willReadFrequently:true});x.drawImage(fonte,0,0,c.width,c.height);var r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);return r&&r.data}
 $('bCam').onclick=function(){if(fluxo){fecharCam();return}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('Câmera ao vivo bloqueada aqui. Use "Tirar foto do QR" ou o leitor.','erro');return}
-  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}}).then(function(s){fluxo=s;var v=$('video');v.srcObject=s;v.hidden=false;v.play();$('bCam').textContent='Fechar câmera';var minha=++vez,ult='',quando=0;
-    (function laco(){if(minha!==vez)return;if(!ocupado&&v.videoWidth){var t=lerQuadro(v,v.videoWidth,v.videoHeight);if(t){var novo=t!==ult||Date.now()-quando>1500;ult=t;quando=Date.now();if(novo&&t.trim().toUpperCase()!==st.end)codigo(t)}}setTimeout(laco,130)})()
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}}).then(function(s){fluxo=s;var tr=s.getVideoTracks()[0];try{tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(function(){})}catch(e){}var v=$('video');v.srcObject=s;v.hidden=false;v.play();$('bCam').textContent='Fechar câmera';var minha=++vez,ult='',quando=0;
+    (function laco(){if(minha!==vez)return;(!ocupado&&v.videoWidth?lerVideo(v):Promise.resolve('')).then(function(t){if(minha!==vez)return;if(t&&!ocupado){var novo=t!==ult||Date.now()-quando>1500;ult=t;quando=Date.now();if(novo&&t.trim().toUpperCase()!==st.end)codigo(t)}setTimeout(laco,nativo?60:130)})})()
   }).catch(function(e){msg(!FORA?'O Google bloqueia a câmera ao vivo nesta página. Use "Tirar foto do QR".':e.name==='NotAllowedError'?'Câmera sem permissão. Toque no ícone ao lado do endereço do site e permita a câmera.':'A câmera não abriu ('+e.name+'). Feche outros apps que usem a câmera.','erro')})};
 function fecharCam(){vez++;if(fluxo)fluxo.getTracks().forEach(function(t){t.stop()});fluxo=null;$('video').hidden=true;$('bCam').textContent='Usar câmera'}
 $('bFoto').onclick=function(){$('foto').click()};
@@ -159,15 +197,22 @@ $('foto').onchange=function(){var f=this.files[0];this.value='';if(!f)return;var
 /* aprovacao */
 function pendencias(depois){srv('listarPendencias',[login],function(l){msg(depois||(l.length?'':'Nenhuma contagem para aprovar.'),depois?'ok':'info');var p=$('pend');p.textContent='';
   l.forEach(function(x){var d=document.createElement('div');d.className='cx';
-    [['Endereço',x.endereco+' (contou: '+x.operador+')'],['No sistema',x.confSis?x.qtdSis+' × '+x.confSis:'vazio'],['Contado',x.qtd?x.qtd+' × '+x.conf:'vazio']].forEach(function(k){var e=document.createElement('div');e.className='dado';e.textContent=k[0];var b=document.createElement('b');b.textContent=k[1];e.appendChild(b);d.appendChild(e)});
+    [['Local',x.endereco+' (contou: '+x.operador+')'],['No sistema',x.confSis?x.qtdSis+' × '+x.confSis:'vazio'],['Contado',x.qtd?x.qtd+' × '+x.conf:'vazio']].forEach(function(k){var e=document.createElement('div');e.className='dado';e.textContent=k[0];var b=document.createElement('b');b.textContent=k[1];e.appendChild(b);d.appendChild(e)});
     var n=document.createElement('div');n.className='lin';[['Ajustar saldo',true],['Recusar',false]].forEach(function(k){var b=document.createElement('button');b.textContent=k[0];if(k[1])b.className='pri';b.onclick=function(){srv('decidir',[login,x.id,k[1]],function(r){pendencias(r.msg)})};n.appendChild(b)});d.appendChild(n);p.appendChild(d)})})}
 
 /* etiquetas */
+function imprimir(l){ // [codigo, titulo, linha 1, linha 2, copias]
+  var F=$('folhas');F.textContent='';
+  l.forEach(function(t){var z=qrcode(0,'M');z.addData(t[0]);z.make();var svg=z.createSvgTag({cellSize:4,margin:0,scalable:true});
+    for(var n=0;n<t[4];n++){var e=document.createElement('div');e.className='et';e.innerHTML=svg;var x=document.createElement('div'),b=document.createElement('b');b.textContent=t[1];if(t[0]===t[1])b.style.fontSize='8mm';x.appendChild(b);
+      [t[2],t[0]!==t[1]?t[0]:'',t[3]].forEach(function(k){if(k){var d=document.createElement('div');d.textContent=k;x.appendChild(d)}});e.appendChild(x);F.appendChild(e)}});
+  window.print()}
 $('bImp').onclick=function(){var t=$('eItem').value.trim().toUpperCase(),i=itens[t]||porConf[t],q=+$('eQtd').value;
-  if(!i){msg('Escolha um item da lista.','erro');return}if(!(q>=1&&q<=500&&q%1===0)){msg('Confira a quantidade.','erro');return}msg('');
-  var z=qrcode(0,'M');z.addData(i[0]);z.make();var svg=z.createSvgTag({cellSize:4,margin:0,scalable:true}),F=$('folhas');F.textContent='';
-  for(var n=0;n<q;n++){var e=document.createElement('div');e.className='et';e.innerHTML=svg;var x=document.createElement('div'),b=document.createElement('b');b.textContent=i[1];x.appendChild(b);x.appendChild(document.createTextNode(i[2]));x.appendChild(document.createElement('br'));x.appendChild(document.createTextNode(i[0]));e.appendChild(x);F.appendChild(e)}
-  window.print()};
+  if(!i){msg('Escolha um item da lista.','erro');return}if(!(q>=1&&q<=500&&q%1===0)){msg('Confira a quantidade.','erro');return}msg('');imprimir([[i[0],i[1],i[2],'',q]])};
+function porLocal(tipo){var a=$('eLocal').value.trim();if(!a){msg('Escreva o local.','erro');return}
+  srv('listarEtiquetas',[login,a,tipo,$('ePeca').checked],function(r){var n=r.etiquetas.reduce(function(s,t){return s+t[4]},0);
+    msg((n?n+' etiquetas para imprimir.':'Nada para imprimir nesse local.')+(r.sem.length?' Sem SKU no cadastro, ficaram de fora: '+r.sem.join('; '):''),r.sem.length||!n?'info':'ok');if(n)setTimeout(function(){imprimir(r.etiquetas)},50)})}
+$('bImpLoc').onclick=function(){porLocal('LOCAL')};$('bImpProd').onclick=function(){porLocal('PRODUTO')};
 </script>
 </body>
 </html>
