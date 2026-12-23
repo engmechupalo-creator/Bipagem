@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Etiquetas avulsas Linee</title>
+<title>Etiquetas Linee</title>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <style>
 *{box-sizing:border-box}
@@ -33,6 +33,11 @@ button.del{background:none;color:#a33;padding:6px 8px;min-height:auto;font-size:
 .et .qr img{width:30mm;height:30mm;image-rendering:pixelated}
 .et .tx{position:absolute;left:35mm;right:3mm;top:10mm;font-size:8.5pt;line-height:1.3}
 .et .tx b{display:block;font-size:11pt;line-height:1.2;margin-bottom:1.2mm}
+.et .pd{position:absolute;left:4mm;top:2mm;font:700 17pt Arial}
+.et .cl{position:absolute;left:4mm;right:3mm;top:10.5mm;font-size:7.5pt;white-space:nowrap;overflow:hidden}
+.et.ped .qr{top:15mm;width:27mm;height:27mm}.et.ped .qr img{width:27mm;height:27mm}
+.et.ped .tx{left:32mm;top:15mm}
+.abas{display:flex;gap:8px;margin:0 0 12px}.abas button{flex:1}.abas button[aria-pressed=false]{background:#e4e7e5;color:#1b1f1d}
 .et .rp{position:absolute;left:3mm;right:3mm;bottom:1.5mm;border-top:.6pt solid #000;padding-top:.8mm;font-size:7pt}
 #prev .et{border:1px dashed #999;margin:6px auto;transform-origin:top left}
 @page{size:100mm 50mm;margin:0}
@@ -41,7 +46,20 @@ button.del{background:none;color:#a33;padding:6px 8px;min-height:auto;font-size:
 </head>
 <body>
 <main>
-<h1>Etiquetas avulsas</h1>
+<h1>Etiquetas Linee</h1>
+<div class="abas"><button id="abaP" aria-pressed="true">Pedidos (separação)</button><button id="abaA" aria-pressed="false">Avulsas</button></div>
+<section id="secP">
+<p class="sub">Etiquetas dos pedidos da LISTA DE SEPARAÇÃO: uma por peça, com número do pedido, onde pegar e QR do pedido + SKU.</p>
+<div class="cx">
+<label for="cola">1. Na planilha, aba LISTA DE SEPARAÇÃO, selecione as linhas dos pedidos (da coluna PEDIDO até SITUAÇÃO ENVIO), copie (Ctrl+C) e cole aqui (Ctrl+V)</label>
+<textarea id="cola" rows="6" placeholder="Cole aqui as linhas copiadas da lista de separação"></textarea>
+<p class="tot" id="totP"></p>
+<div class="acoes"><button id="impP">2. Imprimir etiquetas dos pedidos</button><button class="sec" id="limparP">Limpar</button></div>
+<p class="sub" style="margin-top:10px">Na janela de impressão: impressora de etiquetas, papel 100 × 50 mm, margens "Nenhuma", escala 100%.</p>
+</div>
+<div class="cx"><label>Prévia da primeira etiqueta</label><div id="prevP"></div></div>
+</section>
+<section id="secA" hidden>
 <p class="sub">Para peças fora do estoque (lotes antigos, peças no meio da fábrica). Etiqueta 10×5 cm, uma por peça, com QR do SKU.</p>
 <div class="cx">
 <label for="busca">Bipe ou digite o SKU, o nome ou a cor</label>
@@ -63,6 +81,7 @@ button.del{background:none;color:#a33;padding:6px 8px;min-height:auto;font-size:
 <p class="sub" style="margin-top:10px">Na janela de impressão: escolha a impressora de etiquetas, tamanho do papel 100 × 50 mm, margens "Nenhuma" e escala 100%.</p>
 </div>
 <div class="cx"><label>Prévia da primeira etiqueta</label><div id="prev"></div></div>
+</section>
 </main>
 <div id="print"></div>
 <script>
@@ -110,7 +129,24 @@ $('qtd').addEventListener('keydown',e=>{if(e.key==='Enter')$('add').click()});
 $('fila').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b){fila.splice(+b.dataset.d,1);salvar();render()}});
 $('limpar').addEventListener('click',()=>{fila=[];salvar();render()});
 $('imp').addEventListener('click',()=>{if(!fila.length)return;$('print').innerHTML=etiquetas().join('');setTimeout(()=>window.print(),300)});
-render();$('busca').focus();
+function lerPedidos(){
+  const linhas=$('cola').value.split(/\r?\n/).map(l=>l.split('\t')).filter(c=>c.length>=10&&/^#?\d+/.test(c[0].trim()));
+  return linhas.map(c=>({ped:c[0].trim(),data:c[1].trim(),cli:c[2].trim(),cid:c[3].trim(),uf:c[4].trim(),desc:c[5].trim(),cor:c[6].trim(),sku:c[7].trim(),qtd:Math.max(1,parseInt(c[8],10)||1),onde:c[9].trim()}));
+}
+function etqPedidos(){
+  const its=lerPedidos(),tot={},k={},out=[];
+  its.forEach(i=>tot[i.ped]=(tot[i.ped]||0)+i.qtd);
+  its.forEach(i=>{for(let n=0;n<i.qtd;n++){k[i.ped]=(k[i.ped]||0)+1;
+    out.push('<div class="et ped"><div class="pd">'+esc(i.ped)+'</div><div class="pc">PEÇA '+k[i.ped]+'/'+tot[i.ped]+'</div><div class="cl">'+esc(i.cli)+' · '+esc(i.cid)+'/'+esc(i.uf)+'</div><div class="qr">'+qrImg(i.ped+'|'+(i.sku||i.cor))+'</div><div class="tx"><b>'+esc(i.desc)+'</b>'+esc(i.cor)+'<br><span style="font-size:7.5pt">'+esc(i.sku)+'</span><br><b style="font-size:9pt;margin-top:1mm">PEGAR EM: '+esc(i.onde||'-')+'</b></div><div class="rp">Pedido Shopify '+esc(i.ped)+' · '+esc(i.data)+'<span style="float:right">Linee</span></div></div>')}});
+  return {out,peds:Object.keys(tot).length};
+}
+function renderP(){const r=etqPedidos();$('totP').textContent=r.out.length?r.peds+' pedido'+(r.peds>1?'s':'')+', '+r.out.length+' etiqueta'+(r.out.length>1?'s':''):($('cola').value.trim()?'Não reconheci as linhas. Copie da coluna PEDIDO até SITUAÇÃO ENVIO.':'');$('prevP').innerHTML=r.out[0]||''}
+$('cola').addEventListener('input',renderP);
+$('limparP').addEventListener('click',()=>{$('cola').value='';renderP()});
+$('impP').addEventListener('click',()=>{const r=etqPedidos();if(!r.out.length)return;$('print').innerHTML=r.out.join('');setTimeout(()=>window.print(),300)});
+function aba(p){$('secP').hidden=!p;$('secA').hidden=p;$('abaP').setAttribute('aria-pressed',p);$('abaA').setAttribute('aria-pressed',!p);(p?$('cola'):$('busca')).focus()}
+$('abaP').addEventListener('click',()=>aba(true));$('abaA').addEventListener('click',()=>aba(false));
+render();renderP();aba(true);
 }
 </script>
 </body>
